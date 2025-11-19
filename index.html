@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的微型人生：預算挑戰</title>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f7f6;
+            color: #333;
+            padding: 20px;
+        }
+        .game-container {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+            width: 100%;
+            max-width: 800px;
+        }
+        h1 {
+            color: #007bff;
+            text-align: center;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .status-board {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 25px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background-color: #e9ecef;
+        }
+        .status-item {
+            text-align: center;
+        }
+        .status-item span {
+            display: block;
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #28a745;
+        }
+        .action-area {
+            border-top: 1px dashed #ccc;
+            padding-top: 20px;
+        }
+        .event-box {
+            background-color: #fff3cd;
+            border: 1px solid #ffeeba;
+            color: #856404;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 6px;
+        }
+        .controls button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            margin: 5px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .controls button:hover:not(:disabled) {
+            background-color: #0056b3;
+        }
+        .controls button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #message {
+            margin-top: 20px;
+            padding: 10px;
+            border: 1px solid #007bff;
+            color: #007bff;
+            border-radius: 6px;
+            min-height: 50px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>💰 我的微型人生：預算挑戰 💰</h1>
+        
+        <div class="status-board">
+            <div class="status-item">月份: <span id="month-display">1</span> / 12</div>
+            <div class="status-item">存款: <span id="savings-display">10,000</span></div>
+            <div class="status-item">投資: <span id="investment-display">0</span></div>
+            <div class="status-item">身心分數: <span id="wellbeing-display">100</span></div>
+        </div>
+        
+        <div id="game-content" class="action-area">
+            
+            <div class="event-box">
+                <h3 id="monthly-title">一月：新的一年，新的挑戰！</h3>
+                <p>每月固定收入：**+30,000** 元<br>每月固定支出（房租、生活）：**-15,000** 元</p>
+                <p id="event-description">請決定本月要將多少錢投入投資！</p>
+            </div>
+
+            <div class="controls">
+                <label for="invest-amount">投資金額 (Max: 15,000):</label>
+                <input type="number" id="invest-amount" value="0" min="0" max="15000" step="1000">
+                <button id="next-month-btn" onclick="nextMonth()">進入下個月</button>
+            </div>
+            
+        </div>
+        
+        <div id="message"></div>
+
+        <button id="restart-btn" onclick="initGame()" style="display: none; margin-top: 20px;">重新開始</button>
+
+    </div>
+
+    <script>
+        // --- 核心變數 ---
+        let savings;
+        let investment;
+        let wellbeing;
+        let currentMonth;
+        let monthlyIncome = 30000;
+        let monthlyExpenses = 15000;
+
+        // --- DOM 元素 ---
+        const monthDisplay = document.getElementById('month-display');
+        const savingsDisplay = document.getElementById('savings-display');
+        const investmentDisplay = document.getElementById('investment-display');
+        const wellbeingDisplay = document.getElementById('wellbeing-display');
+        const eventDescription = document.getElementById('event-description');
+        const monthlyTitle = document.getElementById('monthly-title');
+        const investInput = document.getElementById('invest-amount');
+        const nextMonthBtn = document.getElementById('next-month-btn');
+        const messageBox = document.getElementById('message');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // --- 隨機事件列表 ---
+        const events = [
+            { title: "💻 筆電突然壞了！", effect: () => {
+                const cost = 8000 + Math.floor(Math.random() * 5000);
+                savings -= cost;
+                wellbeing -= 5;
+                return `天哪！你花費了 ${cost.toLocaleString()} 元修理/更換筆電。存款 -${cost.toLocaleString()}，身心 -5。`;
+            }},
+            { title: "🎉 朋友生日聚餐", effect: () => {
+                const cost = 2000 + Math.floor(Math.random() * 1500);
+                savings -= cost;
+                wellbeing += 8;
+                return `享受了美好的聚餐時光！花費 ${cost.toLocaleString()} 元。存款 -${cost.toLocaleString()}，但身心 +8。`;
+            }},
+            { title: "📚 發現實用線上課程", effect: () => {
+                const cost = 1000 + Math.floor(Math.random() * 2000);
+                savings -= cost;
+                wellbeing += 5;
+                return `投資自己！花費 ${cost.toLocaleString()} 元購買課程。存款 -${cost.toLocaleString()}，身心 +5。`;
+            }},
+            { title: "🎁 意外收到獎金", effect: () => {
+                const bonus = 5000 + Math.floor(Math.random() * 10000);
+                savings += bonus;
+                return `工作表現出色！獲得額外獎金 ${bonus.toLocaleString()} 元！存款 +${bonus.toLocaleString()}。`;
+            }},
+            { title: "🧘‍♀️ 決定開始運動", effect: () => {
+                wellbeing += 10;
+                return `身心靈得到提升！身心分數 +10。本月沒有額外花費。`;
+            }},
+        ];
+
+        // --- 投資波動 ---
+        function getInvestmentReturn(amount) {
+            const chance = Math.random();
+            let changePercent;
+            let message;
+
+            if (chance < 0.25) { // 大跌
+                changePercent = -(0.10 + Math.random() * 0.15); // -10% 到 -25%
+                message = "股市大跌！";
+            } else if (chance < 0.45) { // 小跌
+                changePercent = -(0.02 + Math.random() * 0.08); // -2% 到 -10%
+                message = "股市小跌。";
+            } else if (chance < 0.7) { // 持平/小漲
+                changePercent = (0.01 + Math.random() * 0.05); // +1% 到 +5%
+                message = "投資穩定增長。";
+            } else { // 大漲
+                changePercent = (0.05 + Math.random() * 0.15); // +5% 到 +15%
+                message = "投資表現強勁！";
+            }
+            
+            const changeAmount = Math.round(amount * changePercent);
+            return {
+                amount: amount + changeAmount,
+                change: changeAmount,
+                message: `${message} 您的 ${amount.toLocaleString()} 元投資變動了 ${changeAmount.toLocaleString()} 元。`
+            };
+        }
+
+        // --- 遊戲邏輯 ---
+
+        function initGame() {
+            // 重置狀態
+            savings = 10000;
+            investment = 0;
+            wellbeing = 100;
+            currentMonth = 1;
+            
+            // 重置介面
+            investInput.value = 0;
+            investInput.max = monthlyIncome - monthlyExpenses;
+            nextMonthBtn.disabled = false;
+            restartBtn.style.display = 'none';
+            messageBox.innerHTML = '';
+            
+            updateDisplay();
+            updateMonthlyInfo(true);
+        }
+
+        function updateDisplay() {
+            savingsDisplay.textContent = savings.toLocaleString();
+            investmentDisplay.textContent = investment.toLocaleString();
+            wellbeingDisplay.textContent = wellbeing;
+            monthDisplay.textContent = currentMonth;
+            
+            // 確保投資輸入欄不會超過當月可支配收入
+            investInput.max = savings > 0 ? savings : 0;
+        }
+
+        function updateMonthlyInfo(isStart = false) {
+            if (isStart) {
+                monthlyTitle.textContent = "一月：新的一年，新的挑戰！";
+                eventDescription.innerHTML = "每月固定收入：**+30,000** 元<br>每月固定支出（房租、生活）：**-15,000** 元<br>請決定本月要將多少錢投入投資！";
+                return;
+            }
+
+            // 隨機選一個事件
+            const randomIndex = Math.floor(Math.random() * events.length);
+            const event = events[randomIndex];
+            
+            // 運行事件效果
+            const eventMessage = event.effect();
+            
+            monthlyTitle.textContent = `${currentMonth}月：${event.title}`;
+            eventDescription.innerHTML = `
+                每月固定收入：**+30,000** 元<br>
+                每月固定支出：**-15,000** 元<br>
+                <br>
+                **本月事件結果:** ${eventMessage}
+            `;
+        }
+
+        function checkGameOver() {
+            if (currentMonth > 12) {
+                // --- 遊戲結束判定 ---
+                let finalMessage = "🎉 **遊戲結束！** 🎉<br>";
+                
+                if (savings >= 50000 && wellbeing >= 50) {
+                    finalMessage += `恭喜您！您成功在一年內存下 **${savings.toLocaleString()}** 元，並且身心分數保持在 **${wellbeing}**！您是個優秀的理財大師！`;
+                    finalMessage += `<br>您的資產：存款 ${savings.toLocaleString()}，投資 ${investment.toLocaleString()}。`;
+                } else if (savings >= 50000 && wellbeing < 50) {
+                    finalMessage += `您存下了 **${savings.toLocaleString()}** 元，達成了金錢目標，但您的身心分數只有 **${wellbeing}**。請注意，理財的最終目標是生活品質，而不是犧牲健康！`;
+                } else if (savings < 50000 && wellbeing >= 50) {
+                    finalMessage += `您保持了健康的 **${wellbeing}** 身心分數，但最終存款只有 **${savings.toLocaleString()}** 元，未能達成 $50,000 的目標。或許下一年可以更積極地規劃儲蓄和投資！`;
+                } else {
+                    finalMessage += `很遺憾，您的存款只有 **${savings.toLocaleString()}** 元，身心分數只有 **${wellbeing}**。人生是場硬仗，請調整策略，明年再戰！`;
+                }
+
+                messageBox.innerHTML = finalMessage;
+                nextMonthBtn.disabled = true;
+                restartBtn.style.display = 'block';
+                return true;
+            }
+            
+            // 即時失敗判定
+            if (savings < -10000) {
+                 messageBox.innerHTML = "💔 **理財失敗！** 💔 您的負債已達 ${savings.toLocaleString()} 元，被迫宣告破產！遊戲結束。";
+                 nextMonthBtn.disabled = true;
+                 restartBtn.style.display = 'block';
+                 return true;
+            }
+            if (wellbeing <= 0) {
+                 messageBox.innerHTML = "🤯 **生活失敗！** 🤯 您的身心分數歸零，因壓力過大而崩潰！遊戲結束。";
+                 nextMonthBtn.disabled = true;
+                 restartBtn.style.display = 'block';
+                 return true;
+            }
+
+            return false;
+        }
+
+        function nextMonth() {
+            if (checkGameOver()) return;
+
+            // 1. 玩家投資決策
+            const investAmount = parseInt(investInput.value) || 0;
+            
+            if (investAmount > savings) {
+                messageBox.innerHTML = "警告：您的存款不足以支付這筆投資！";
+                return;
+            }
+
+            // 將存款轉入投資
+            savings -= investAmount;
+            investment += investAmount;
+            
+            // 2. 固定收支
+            savings += monthlyIncome;
+            savings -= monthlyExpenses;
+            
+            // 3. 處理投資損益
+            if (investment > 0) {
+                const result = getInvestmentReturn(investment);
+                investment = result.amount;
+                messageBox.innerHTML = `本月操作：投資 ${investAmount.toLocaleString()} 元。<br>${result.message}`;
+            } else {
+                messageBox.innerHTML = `本月操作：投資 ${investAmount.toLocaleString()} 元。`;
+            }
+            
+            // 4. 運行隨機事件
+            updateMonthlyInfo();
+            
+            // 5. 扣除身心分 (維持基礎生活會消耗分數)
+            wellbeing -= 2;
+            
+            // 6. 進入下個月
+            currentMonth++;
+            updateDisplay();
+
+            // 重置輸入欄
+            investInput.value = 0;
+
+            // 7. 再次檢查遊戲是否結束或失敗
+            checkGameOver();
+        }
+
+        // --- 遊戲啟動 ---
+        initGame();
+    </script>
+</body>
+</html>
